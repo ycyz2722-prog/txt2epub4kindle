@@ -7,7 +7,7 @@
 button,input,select,textarea{font-size:16px}button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}.btn{min-height:44px}.mini{min-height:40px}.chapterlist{max-height:none}.chapter textarea{min-height:140px}.chapter .tools{align-self:start}.fileitem{overflow-wrap:anywhere}@media(max-width:650px){main{margin:10px auto;padding:0 10px}.hero{padding:18px 16px;border-radius:14px}.card{padding:14px;margin:10px 0;border-radius:13px}.row{display:block}.field{min-width:0;margin:10px 0}.actions{display:grid;grid-template-columns:1fr}.actions .btn{width:100%}.chapter{grid-template-columns:26px minmax(0,1fr);gap:6px;padding:10px 8px}.chapter .tools{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.chapter .tools .btn{width:100%;padding:8px 3px}.chapter input[type=text],.chapter textarea{font-size:16px}.chapter textarea{min-height:180px}.chapterlist{max-height:none}.check{align-items:flex-start}.check input{width:22px;height:22px;flex-shrink:0}.preview-cover{max-width:45vw}}
 </style></head><body><main>
 <section class="hero"><h1>TXT → EPUB</h1><p>中文小說整理與 EPUB 3 製作｜本機處理，檔案不會上傳</p></section>
-<section class="card"><h2>① 選擇 TXT</h2><input id="files" type="file" accept=".txt,text/plain" multiple><p class="hint">支援多檔批次處理，每本小說獨立輸出。自動嘗試 UTF-8，解碼失敗時改用 GB18030。單本可編輯章節；批次時每本依檔名解析書名與作者。</p><div id="filelist" class="filelist hidden"></div></section>
+<section class="card"><h2>① 選擇 TXT</h2><input id="files" type="file" accept=".txt,text/plain" multiple><button id="readFiles" type="button" class="btn secondary" style="margin-top:10px;width:100%">讀取所選 TXT</button><p class="hint">若選取檔案後沒有自動反應，請再按「讀取所選 TXT」。此按鈕會直接重新處理目前選取的檔案。支援多檔批次處理，每本小說獨立輸出。自動嘗試 UTF-8，解碼失敗時改用 GB18030。單本可編輯章節；批次時每本依檔名解析書名與作者。</p><div id="filelist" class="filelist hidden"></div></section>
 <section class="card"><h2>② 書籍資訊與封面</h2><div class="row"><div class="field"><label>書名</label><input id="title" type="text" placeholder="從檔名解析"></div><div class="field"><label>作者</label><input id="author" type="text" placeholder="從檔名解析"></div></div><div class="row" style="margin-top:13px"><div class="field"><label>指定封面（可選）</label><input id="cover" type="file" accept="image/*"><p class="hint">指定圖片不重設計，會原圖轉成 EPUB 相容 PNG/JPEG。</p></div><div class="field"><label>自動封面</label><select id="coverstyle"><option value="line">簡約線條（預設）</option><option value="plain">純文字極簡</option></select><p class="hint">自動封面只呈現書名、作者與簡約圖形，不聯想小說內容。</p></div></div><div class="checks"><div class="check"><input id="clean" type="checkbox" checked><label for="clean">清理多餘空格、空白行</label></div><div class="check"><input id="indent" type="checkbox" checked><label for="indent">正文首行縮進兩個中文字</label></div><div class="check"><span>✓</span><label>固定生成可點擊章節目錄</label></div></div></section>
 <section class="card"><h2>③ 章節辨識與人工校正 <span id="countBadge" class="badge">尚未載入</span></h2><p class="hint">依章節標記、純數字序列、數字＋標題分行、特殊章節、前後格式一致性及正文長度進行多層分析。章節標題與內容均可編輯；可新增、刪除、上下移動、分割。辨識不確定時保留全文並提示核對。</p><div id="chapterPreview" class="chapterlist hidden"></div><div class="actions"><button id="addChapter" class="btn secondary" disabled>＋新增章節</button><button id="resetChapters" class="btn secondary" disabled>還原自動辨識</button></div><div id="chapterNote" class="hint"></div></section>
 <section class="card"><h2>④ EPUB 生成與檢查</h2><p class="hint">生成 EPUB 3：封面、XHTML 章節、NAV 目錄、NCX 相容目錄、CSS、OPF metadata。內建 ZIP/XML/資源引用檢查；ZIP 使用 STORE 且 mimetype 項目置首。內建檢查不等同 EPUBCheck 或 Kindle 實機測試。</p><div class="actions"><button id="generate" class="btn" disabled>生成 EPUB（逐本下載）</button><button id="clear" class="btn secondary">清除</button></div><div id="status" class="status hidden"></div><div id="outputs" class="filelist hidden" aria-live="polite"></div><div id="progress" class="progress hidden"><div id="bar"></div></div></section>
@@ -25,6 +25,7 @@ function clean(input){
  return text;
 }
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+function escXml(value){return String(value??'').replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&apos;'}[ch]));}
 const special=/^(序章|序言|前言|楔子|引子|序幕|序|尾聲|尾声|後記|后记|終章|终章|結局|结局|番外(?:\s*[一二三四五六七八九十百千\d]*)?|外傳|外传|附錄|附录|作者有話說|作者的话|第一部|第二部|第三部|第四部|第五部)\s*(.*)$/i;
 const explicit=/^(第\s*[零〇一二三四五六七八九十百千萬万\d]+\s*[章回節卷篇集話节集部])\s*(.*)$/i;
 const chapterWord=/^(chapter\s*[\divxlcdm]+|part\s*[\divxlcdm]+|book\s*[\divxlcdm]+)\s*(.*)$/i;
@@ -54,34 +55,35 @@ function detect(raw){
  let empty=parts.filter(p=>!p.text).length,weak=hits.filter(h=>h.score<4).length;let note=`辨識 ${hits.length} 個章節標記，產生 ${parts.length} 個內容區塊。明確章節標記為高信心，純數字或數字分行標題為中信心。${weak?`有 ${weak} 個較低信心標記。`:''}${empty?`${empty} 個章節內容為空，可能標題位置誤判。`:''}請特別核對純數字章節、標題分行、番外與前置內容。原文未被自動刪除。`;
  return {chapters:parts,note,hits,candidates:candidates.length};
 }
-async function readTxt(file){let buf=await file.arrayBuffer();try{return new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){try{return new TextDecoder('gb18030').decode(buf);}catch{return new TextDecoder().decode(buf);}}}
+async function readTxt(file){let buf;if(file&&typeof file.arrayBuffer==='function'){buf=await file.arrayBuffer();}else if(typeof FileReader!=='undefined'){buf=await new Promise((resolve,reject)=>{let reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||new Error('FileReader 讀取失敗'));reader.readAsArrayBuffer(file);});}else throw new Error('此瀏覽器不支援 TXT 讀取 API。');try{return new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){try{return new TextDecoder('gb18030').decode(buf);}catch{return new TextDecoder().decode(buf);}}}
 function parseFilename(name){let base=name.replace(/\.txt$/i,'').trim(),author='',title=base;let pats=[/^(.*?)\s*(?:作者[:：]?|by\s*)\s*(.+)$/i,/^(.*?)\s*[（(]\s*(?:作者[:：]?|by\s*)?([^）)]+)\s*[）)]$/i];for(let p of pats){let m=base.match(p);if(m){title=m[1].trim();author=m[2].trim();break;}}return {title,author};}
 function renderFiles(){let box=$('filelist');box.innerHTML='';files.forEach(f=>{let d=document.createElement('div');d.className='fileitem';d.innerHTML=`<span>${escapeHtml(f.name)}</span><span>${(f.size/1024).toFixed(1)} KB</span>`;box.append(d)});box.classList.toggle('hidden',!files.length);$('generate').disabled=!files.length;}
 function renderChapters(){let box=$('chapterPreview');box.innerHTML='';chapters.forEach((c,i)=>{let row=document.createElement('div');row.className='chapter';row.innerHTML=`<div class="num">${i+1}</div><div><input type="text" class="ctitle" value="${escapeHtml(c.title)}" aria-label="章節標題 ${i+1}"><textarea class="ctext" aria-label="章節內容 ${i+1}">${escapeHtml(c.text)}</textarea><div class="small">${c.text.length.toLocaleString()} 字元 · ${c.confidence||'手動'}</div></div><div class="tools"><button class="btn secondary mini up" ${i===0?'disabled':''}>↑</button><button class="btn secondary mini down" ${i===chapters.length-1?'disabled':''}>↓</button><button class="btn secondary mini split">分割</button><button class="btn danger mini delete">刪除</button></div>`;row.querySelector('.ctitle').oninput=e=>chapters[i].title=e.target.value;row.querySelector('.ctext').oninput=e=>{chapters[i].text=e.target.value;row.querySelector('.small').textContent=`${e.target.value.length.toLocaleString()} 字元 · ${c.confidence||'手動'}`};row.querySelector('.up').onclick=()=>{if(i>0){[chapters[i-1],chapters[i]]=[chapters[i],chapters[i-1]];renderChapters();}};row.querySelector('.down').onclick=()=>{if(i<chapters.length-1){[chapters[i+1],chapters[i]]=[chapters[i],chapters[i+1]];renderChapters();}};row.querySelector('.split').onclick=()=>{let ta=row.querySelector('.ctext'),text=ta.value,at=prompt('請輸入分割位置的行數（從 1 開始；該行起移到新章節）：',String(Math.max(2,Math.floor(text.split('\n').length/2))));if(at===null)return;let n=Number(at),arr=text.split('\n');if(!Number.isInteger(n)||n<2||n>arr.length){alert(`行數需介於 2 到 ${arr.length} 之間。`);return;}let first=arr.slice(0,n-1).join('\n'),second=arr.slice(n-1).join('\n'),newTitle=prompt('新章節標題：',`新章節 ${i+2}`);if(newTitle===null)return;chapters[i].text=first;chapters.splice(i+1,0,{title:newTitle.trim()||'新章節',text:second,confidence:'手動分割'});renderChapters();};row.querySelector('.delete').onclick=()=>{if(confirm(`確定刪除「${c.title}」章節？`)){chapters.splice(i,1);renderChapters();}};box.append(row);});box.classList.toggle('hidden',!chapters.length);$('countBadge').textContent=`${chapters.length} 個章節/區塊`;$('addChapter').disabled=!files.length;$('resetChapters').disabled=!files.length;}
 function setSinglePreview(file,raw){singleRaw=raw;singleName=file.name;let res=detect(raw);autoChapters=JSON.parse(JSON.stringify(res.chapters));chapters=JSON.parse(JSON.stringify(res.chapters));$('chapterNote').textContent=res.note;renderChapters();let meta=parseFilename(file.name);$('title').value=meta.title;$('author').value=meta.author;}
-$('files').onchange=async e=>{
- files=[...e.target.files];
- const status=$('status');status.classList.remove('hidden','warn');status.textContent='正在讀取 TXT…';
+async function processSelectedFiles(selected){
+ files=Array.from(selected||[]);
+ const status=$('status');status.classList.remove('hidden','warn');
+ if(!files.length){status.textContent='尚未選取 TXT。請選擇檔案後再按讀取。';return;}
+ status.textContent=`選檔事件已觸發：${files.length} 個檔案。正在讀取…`;
  try{
   renderFiles();
   if(files.length===1){
    const raw=await readTxt(files[0]);
    setSinglePreview(files[0],raw);
-   status.textContent=`已讀取：${files[0].name}。請核對章節辨識結果。`;
-  }else if(files.length>1){
+   status.textContent=`讀取成功：${files[0].name}（${raw.length.toLocaleString()} 字元）。請核對章節辨識結果。`;
+  }else{
    chapters=[];autoChapters=[];$('chapterPreview').classList.add('hidden');
    $('chapterNote').textContent='批次模式：各本將從檔名解析書名與作者，自動辨識章節後分別生成 EPUB。若需人工校正，請一次選擇單本。';
    $('countBadge').textContent='批次模式';$('addChapter').disabled=true;$('resetChapters').disabled=true;
-   status.textContent=`已選擇 ${files.length} 本 TXT。可直接批次生成 EPUB。`;
-  }else{
-   chapters=[];autoChapters=[];$('chapterPreview').classList.add('hidden');$('countBadge').textContent='尚未載入';
-   status.classList.add('hidden');
+   status.textContent=`讀取成功：已選擇 ${files.length} 本 TXT。可直接批次生成 EPUB。`;
   }
  }catch(err){
   status.classList.add('warn');status.textContent='讀取／分析 TXT 失敗：'+(err?.message||String(err));
   $('chapterPreview').classList.add('hidden');$('countBadge').textContent='讀取失敗';
  }
-};
+}
+$('files').addEventListener('change',e=>processSelectedFiles(e.target.files));
+$('readFiles').addEventListener('click',()=>processSelectedFiles($('files').files));
 $('addChapter').onclick=()=>{chapters.push({title:`新章節 ${chapters.length+1}`,text:'',confidence:'手動'});renderChapters();};$('resetChapters').onclick=()=>{chapters=JSON.parse(JSON.stringify(autoChapters));renderChapters();};
 $('clear').onclick=()=>{files=[];chapters=[];autoChapters=[];singleRaw='';$('files').value='';$('title').value='';$('author').value='';$('cover').value='';renderFiles();$('chapterPreview').classList.add('hidden');$('chapterNote').textContent='';$('countBadge').textContent='尚未載入';$('status').classList.add('hidden');};
 function xmlDocumentValid(str){try{return new DOMParser().parseFromString(str,'application/xml').getElementsByTagName('parsererror').length===0;}catch{return false;}}
