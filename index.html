@@ -7,7 +7,7 @@
 button,input,select,textarea{font-size:16px}button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}.btn{min-height:44px}.mini{min-height:40px}.chapterlist{max-height:none}.chapter textarea{min-height:140px}.chapter .tools{align-self:start}.fileitem{overflow-wrap:anywhere}@media(max-width:650px){main{margin:10px auto;padding:0 10px}.hero{padding:18px 16px;border-radius:14px}.card{padding:14px;margin:10px 0;border-radius:13px}.row{display:block}.field{min-width:0;margin:10px 0}.actions{display:grid;grid-template-columns:1fr}.actions .btn{width:100%}.chapter{grid-template-columns:26px minmax(0,1fr);gap:6px;padding:10px 8px}.chapter .tools{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.chapter .tools .btn{width:100%;padding:8px 3px}.chapter input[type=text],.chapter textarea{font-size:16px}.chapter textarea{min-height:180px}.chapterlist{max-height:none}.check{align-items:flex-start}.check input{width:22px;height:22px;flex-shrink:0}.preview-cover{max-width:45vw}}
 </style></head><body><main>
 <section class="hero"><h1>TXT → EPUB</h1><p>中文小說整理與 EPUB 3 製作｜本機處理，檔案不會上傳</p></section>
-<section class="card"><h2>① 選擇 TXT</h2><input id="files" type="file" accept=".txt,text/plain" multiple><button id="readFiles" type="button" class="btn secondary" style="margin-top:10px;width:100%">讀取所選 TXT</button><p class="hint">若選取檔案後沒有自動反應，請再按「讀取所選 TXT」。此按鈕會直接重新處理目前選取的檔案。支援多檔批次處理，每本小說獨立輸出。自動嘗試 UTF-8，解碼失敗時改用 GB18030。單本可編輯章節；批次時每本依檔名解析書名與作者。</p><div id="filelist" class="filelist hidden"></div></section>
+<section class="card"><h2>① 選擇 TXT</h2><input id="files" type="file" accept=".txt,text/plain" multiple><button id="readFiles" type="button" class="btn secondary" style="margin-top:10px;width:100%">讀取所選 TXT</button><div class="row" style="margin-top:10px"><div class="field"><label for="encoding">TXT 文字編碼</label><select id="encoding"><option value="auto">自動判斷（推薦）</option><option value="utf-8">UTF-8</option><option value="gb18030">GB18030／GBK</option><option value="big5">Big5（繁體中文）</option><option value="utf-16le">UTF-16 LE</option><option value="utf-16be">UTF-16 BE</option></select></div></div><p class="hint">自動判斷 UTF-8、GB18030／GBK、Big5、UTF-16 等常見編碼。若預覽仍有亂碼，可在此手動選擇編碼後重新按「讀取所選 TXT」。支援多檔批次處理，每本小說獨立輸出。</p><div id="filelist" class="filelist hidden"></div></section>
 <section class="card"><h2>② 書籍資訊與封面</h2><div class="row"><div class="field"><label>書名</label><input id="title" type="text" placeholder="從檔名解析"></div><div class="field"><label>作者</label><input id="author" type="text" placeholder="從檔名解析"></div></div><div class="row" style="margin-top:13px"><div class="field"><label>指定封面（可選）</label><input id="cover" type="file" accept="image/*"><p class="hint">指定圖片不重設計，會原圖轉成 EPUB 相容 PNG/JPEG。</p></div><div class="field"><label>自動封面</label><select id="coverstyle"><option value="line">簡約線條（預設）</option><option value="plain">純文字極簡</option></select><p class="hint">自動封面只呈現書名、作者與簡約圖形，不聯想小說內容。</p></div></div><div class="checks"><div class="check"><input id="clean" type="checkbox" checked><label for="clean">清理多餘空格、空白行</label></div><div class="check"><input id="indent" type="checkbox" checked><label for="indent">正文首行縮進兩個中文字</label></div><div class="check"><span>✓</span><label>固定生成可點擊章節目錄</label></div></div></section>
 <section class="card"><h2>③ 章節辨識與人工校正 <span id="countBadge" class="badge">尚未載入</span></h2><p class="hint">依章節標記、純數字序列、數字＋標題分行、特殊章節、前後格式一致性及正文長度進行多層分析。章節標題與內容均可編輯；可新增、刪除、上下移動、分割。辨識不確定時保留全文並提示核對。</p><div class="actions"><button id="toggleChapters" class="btn secondary" type="button" disabled aria-expanded="true">隱藏章節列表</button></div><div id="chapterPreview" class="chapterlist hidden"></div><div class="actions"><button id="addChapter" class="btn secondary" disabled>＋新增章節</button><button id="resetChapters" class="btn secondary" disabled>還原自動辨識</button></div><div id="chapterNote" class="hint"></div></section>
 <section class="card"><h2>④ EPUB 生成與檢查</h2><p class="hint">生成 EPUB 3：封面、XHTML 章節、NAV 目錄、NCX 相容目錄、CSS、OPF metadata。內建 ZIP/XML/資源引用檢查；ZIP 使用 STORE 且 mimetype 項目置首。內建檢查不等同 EPUBCheck 或 Kindle 實機測試。</p><div class="actions"><button id="generate" class="btn" disabled>生成 EPUB（逐本下載）</button><button id="clear" class="btn secondary">清除</button></div><div id="status" class="status hidden"></div><div id="outputs" class="filelist hidden" aria-live="polite"></div><div id="progress" class="progress hidden"><div id="bar"></div></div></section>
@@ -26,36 +26,78 @@ function clean(input){
 }
 function escapeHtml(value){return String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 function escXml(value){return String(value??'').replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&apos;'}[ch]));}
-const special=/^(序章|序言|前言|楔子|引子|序幕|序|尾聲|尾声|後記|后记|終章|终章|結局|结局|番外(?:\s*[一二三四五六七八九十百千\d]*)?|外傳|外传|附錄|附录|作者有話說|作者的话|第一部|第二部|第三部|第四部|第五部)\s*(.*)$/i;
+const special=/^(序章|序言|前言|楔子|引子|序幕|序|尾聲|尾声|後記|后记|終章|终章|結局|结局|番外(?:篇|章)?(?:\s*[一二三四五六七八九十百千\d]*)?|外傳|外传|附錄|附录|作者有話說|作者的话|第一部|第二部|第三部|第四部|第五部|卷首|卷末|上篇|中篇|下篇)\s*(.*)$/i;
 const explicit=/^(第\s*[零〇一二三四五六七八九十百千萬万\d]+\s*[章回節卷篇集話节集部])\s*(.*)$/i;
 const chapterWord=/^(chapter\s*[\divxlcdm]+|part\s*[\divxlcdm]+|book\s*[\divxlcdm]+)\s*(.*)$/i;
-const numericWithMark=/^(\d{1,4})\s*[、.．:：)）-]\s*(.{0,45})$/;
-function classifyLine(line){let t=line.trim();if(!t||t.length>75)return null;let m=t.match(explicit);if(m)return {title:(m[1]+(m[2]?.trim()?' '+m[2].trim():'')).trim(),type:'explicit',score:5};m=t.match(chapterWord);if(m)return {title:(m[1]+(m[2]?.trim()?' '+m[2].trim():'')).trim(),type:'word',score:5};m=t.match(special);if(m){let tail=m[2]?.trim()||'',remainder=t.slice(m[1].length);if(tail&&!/^(?:\s|[:：、-])/.test(remainder))return null;return {title:(m[1]+(tail?' '+tail:'')).trim(),type:'special',score:4};}m=t.match(numericWithMark);if(m&&(!m[2]||m[2].length<=40))return {title:t,type:'markedNumeric',number:Number(m[1]),score:2};return null;}
+const markedArabic=/^(\d{1,4})\s*[、.．:：)）-]\s*(.{0,48})$/;
+const markedChinese=/^([零〇一二三四五六七八九十百千兩两]+)\s*[、.．:：)）-]\s*(.{0,48})$/;
+const markedParen=/^[（(]\s*([\d零〇一二三四五六七八九十百千兩两]+)\s*[）)]\s*(.{0,48})$/;
+function chineseNum(s){if(/^\d+$/.test(s))return Number(s);const map={零:0,〇:0,一:1,二:2,兩:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};let total=0,section=0,num=0;for(const ch of s){if(map[ch]!==undefined)num=map[ch];else if(ch==='十'){section+=(num||1)*10;num=0;}else if(ch==='百'){section+=(num||1)*100;num=0;}else if(ch==='千'){section+=(num||1)*1000;num=0;}else return NaN;}return total+section+num;}
+function romanNum(s){let vals={I:1,V:5,X:10,L:50,C:100,D:500,M:1000},sum=0,prev=0;for(let ch of s.toUpperCase().split('').reverse()){let v=vals[ch];if(!v)return NaN;sum+=v<prev?-v:v;prev=Math.max(prev,v);}return sum;}
+function classifyLine(line){let t=line.trim();if(!t||t.length>75)return null;let m=t.match(explicit);if(m)return {title:(m[1]+(m[2]?.trim()?' '+m[2].trim():'')).trim(),type:'explicit',score:6};m=t.match(chapterWord);if(m)return {title:(m[1]+(m[2]?.trim()?' '+m[2].trim():'')).trim(),type:'word',score:6};m=t.match(special);if(m){let tail=m[2]?.trim()||'',remainder=t.slice(m[1].length);if(tail&&!/^(?:\s|[:：、-])/.test(remainder))return null;return {title:(m[1]+(tail?' '+tail:'')).trim(),type:'special',score:5};}m=t.match(markedArabic);if(m)return {title:t,type:'markedArabic',number:Number(m[1]),score:3};m=t.match(markedChinese);if(m)return {title:t,type:'markedChinese',number:chineseNum(m[1]),score:3};m=t.match(markedParen);if(m)return {title:t,type:'markedParen',number:chineseNum(m[1]),score:3};return null;}
 function detect(raw){
  let text=clean(raw),lines=text.split('\n'),candidates=[];
- // Explicit/special headings, plus numbered headings with punctuation.
  lines.forEach((line,i)=>{let c=classifyLine(line);if(c)candidates.push({...c,line:i});});
- // Stand-alone numeric headings are evaluated as a sequence, not individually.
- let bare=[];lines.forEach((line,i)=>{let t=line.trim();if(/^\d{1,4}$/.test(t)){let prev=lines[i-1]?.trim()||'',next=lines[i+1]?.trim()||'';let isolated=t.length<=4 && (!prev||prev.length<100) && (!next||next.length<120);if(isolated)bare.push({line:i,title:t,type:'numeric',number:Number(t),score:1});}});
- // Number+title split over two lines: sequence evidence is required; title line must be short and heading-like.
- let splitNum=[];for(let i=0;i<lines.length-1;i++){let t=lines[i].trim(),next=lines[i+1].trim();if(/^\d{1,4}$/.test(t)&&next&&next.length<=55&&!/[。！？!?；;]/.test(next)&&!/^\s/.test(lines[i+1])&&!/^(正文|內容|内容|本文|內容如下|内容如下|正文如下)/.test(next))splitNum.push({line:i,title:t+' '+next,type:'numericPair',number:Number(t),score:4,consumeNext:true});}
- function seqScore(arr){if(arr.length<2)return 0;let nums=arr.map(x=>x.number),increasing=0,step1=0,consistent=0;for(let i=1;i<nums.length;i++){if(nums[i]>nums[i-1])increasing++;if(nums[i]===nums[i-1]+1)step1++;}let unique=new Set(nums).size;return increasing/(nums.length-1)*2+step1/(nums.length-1)+unique/nums.length;}
- let bareSeq=seqScore(bare),pairSeq=seqScore(splitNum);
- if(bare.length>=2&&bareSeq>=2.1){bare.forEach(x=>candidates.push({...x,score:3}));}
- if(splitNum.length>=2&&pairSeq>=2.1){let consumed=new Set(splitNum.map(x=>x.line+1));candidates=candidates.filter(c=>!consumed.has(c.line));splitNum.forEach(x=>candidates.push({...x,score:4}));}
- // Numbered heading lines are only accepted when multiple entries form a plausible sequence.
- let marked=candidates.filter(x=>x.type==='markedNumeric');if(marked.length>=2&&seqScore(marked)>=2.1)marked.forEach(x=>x.score=3);else candidates=candidates.filter(x=>x.type!=='markedNumeric');
- // Resolve duplicate detections at same line; favor explicit headings.
+ // Numeric-only or Chinese-number-only headings are accepted only when a coherent sequence supports them.
+ const bare=[];lines.forEach((line,i)=>{let t=line.trim();if(/^(?:\d{1,4}|[零〇一二三四五六七八九十百千兩两]{1,5}|[ivxlcdm]{1,8})$/i.test(t)){const n=/^[ivxlcdm]+$/i.test(t)?romanNum(t):chineseNum(t),prev=lines[i-1]?.trim()||'',next=lines[i+1]?.trim()||'';if(Number.isFinite(n)&&t.length<=5&&(!prev||prev.length<100)&&(!next||next.length<140))bare.push({line:i,title:t,type:'bare',number:n,score:2});}});
+ // Split number/title lines, with strong sequence evidence and conservative title-line checks.
+ const split=[];for(let i=0;i<lines.length-1;i++){let t=lines[i].trim(),next=lines[i+1].trim();if(/^(?:\d{1,4}|[零〇一二三四五六七八九十百千兩两]{1,5})$/.test(t)&&next&&next.length<=55&&!/[。！？!?；;]/.test(next)&&( !classifyLine(next) || classifyLine(next)?.type==='explicit')&&! /^(正文|內容|内容|本文|內容如下|内容如下|正文如下)/.test(next)){let n=/^[ivxlcdm]+$/i.test(t)?romanNum(t):chineseNum(t);if(Number.isFinite(n))split.push({line:i,title:t+' '+next,type:'split',number:n,score:4,consumeNext:true});}}
+ // Score a sequence by increasing order, consecutive numbers, and uniqueness.
+ function seqScore(arr){if(arr.length<2)return 0;let nums=arr.map(x=>x.number),inc=0,step=0;for(let i=1;i<nums.length;i++){if(nums[i]>nums[i-1])inc++;if(nums[i]===nums[i-1]+1)step++;}return inc/(nums.length-1)*1.8+step/(nums.length-1)+new Set(nums).size/nums.length;}
+ // Evaluate each numeric style independently so unrelated numbers in body text cannot combine.
+ const styles=[['bare',bare],['split',split]];for(const [type,arr] of styles){if(arr.length>=2&&seqScore(arr)>=2.15){if(type==='split'){let consumed=new Set(arr.map(x=>x.line+1));candidates=candidates.filter(c=>!consumed.has(c.line));}candidates.push(...arr.map(x=>({...x,score:type==='split'?4:3})));}}
+ for(const type of ['markedArabic','markedChinese','markedParen']){let arr=candidates.filter(x=>x.type===type);if(arr.length>=2&&seqScore(arr)>=2.15)arr.forEach(x=>x.score=4);else candidates=candidates.filter(x=>x.type!==type);}
+ // Prefer explicit headings when multiple patterns match one line.
  candidates.sort((a,b)=>a.line-b.line||b.score-a.score);let hits=[];for(let c of candidates){if(hits.length&&hits[hits.length-1].line===c.line){if(c.score>hits[hits.length-1].score)hits[hits.length-1]=c;}else hits.push(c);}
- // Reject candidates that appear embedded in prose by enforcing short line length and sequence context for weak types.
- hits=hits.filter(h=>h.type==='explicit'||h.type==='word'||h.type==='special'||h.score>=3);
- if(hits.length<2){return {chapters:[{title:'正文',text,confidence:'低'}],note:'未找到至少兩個可信章節標記，全文完整保留為「正文」。若章節以特殊格式表示，請手動新增／分割章節。',hits:[],candidates:candidates.length};}
+ hits=hits.filter(h=>['explicit','word','special'].includes(h.type)||h.score>=3);
+ if(hits.length<2)return {chapters:[{title:'正文',text,confidence:'低'}],note:'未找到至少兩個可信章節標記，全文完整保留為「正文」。若章節格式特殊，請手動新增／分割章節。',hits:[],candidates:candidates.length};
  let parts=[];if(hits[0].line>0){let pre=lines.slice(0,hits[0].line).join('\n').trim();if(pre)parts.push({title:'前置內容',text:pre,confidence:'中'});}
- for(let i=0;i<hits.length;i++){let h=hits[i],consume=h.consumeNext?2:1,title=h.title; if(h.type==='explicit'&&!/\s+.+$/.test(title)){let following=lines[h.line+1]?.trim()||'';if(following.length>0&&following.length<=45&&!/[。！？!?；;，,]/.test(following)&&!classifyLine(following)){title+=' '+following;consume=2;}}let st=h.line+consume,en=i+1<hits.length?hits[i+1].line:lines.length;parts.push({title,text:lines.slice(st,en).join('\n').trim(),confidence:h.type==='explicit'||h.type==='word'||h.type==='special'?'高':'中'});}
- let empty=parts.filter(p=>!p.text).length,weak=hits.filter(h=>h.score<4).length;let note=`辨識 ${hits.length} 個章節標記，產生 ${parts.length} 個內容區塊。明確章節標記為高信心，純數字或數字分行標題為中信心。${weak?`有 ${weak} 個較低信心標記。`:''}${empty?`${empty} 個章節內容為空，可能標題位置誤判。`:''}請特別核對純數字章節、標題分行、番外與前置內容。原文未被自動刪除。`;
+ for(let i=0;i<hits.length;i++){let h=hits[i],consume=h.consumeNext?2:1,title=h.title;let next=lines[h.line+1]?.trim()||'';
+ // Join a short, title-like continuation after a chapter marker (e.g. 第三章 / 雨夜).
+ if(['explicit','word','special'].includes(h.type)&&!titleHasTail(title)&&next.length>0&&next.length<=50&&!/[。！？!?；;，,]$/.test(next)&&!classifyLine(next)&&!/^\s/.test(lines[h.line+1])){title+=' '+next;consume=2;}
+ let st=h.line+consume,en=i+1<hits.length?hits[i+1].line:lines.length;parts.push({title,text:lines.slice(st,en).join('\n').trim(),confidence:['explicit','word','special'].includes(h.type)?'高':'中'});
+ }
+ let empty=parts.filter(p=>!p.text).length,weak=hits.filter(h=>h.score<4).length;let note=`辨識 ${hits.length} 個章節標記，產生 ${parts.length} 個內容區塊。明確章節／特殊章節為高信心；數字序列、中文數字、分行標題為中信心。${weak?`有 ${weak} 個較低信心標記。`:''}${empty?`${empty} 個章節內容為空，可能標題位置誤判。`:''}請核對前置內容、純數字、分行標題及番外；原文內容不會自動刪除。`;
  return {chapters:parts,note,hits,candidates:candidates.length};
 }
-async function readTxt(file){let buf;if(file&&typeof file.arrayBuffer==='function'){buf=await file.arrayBuffer();}else if(typeof FileReader!=='undefined'){buf=await new Promise((resolve,reject)=>{let reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||new Error('FileReader 讀取失敗'));reader.readAsArrayBuffer(file);});}else throw new Error('此瀏覽器不支援 TXT 讀取 API。');try{return new TextDecoder('utf-8',{fatal:true}).decode(buf);}catch(e){try{return new TextDecoder('gb18030').decode(buf);}catch{return new TextDecoder().decode(buf);}}}
+function titleHasTail(title){return /\s+\S/.test(title)||/[:：、-].+/.test(title);}
+let lastDetectedEncoding='';
+function encodingScore(text,label){
+ const sample=text.slice(0,200000); if(!sample)return -1e6;
+ const han=(sample.match(/[\u3400-\u9fff]/g)||[]).length;
+ const replacement=(sample.match(/[\uFFFD\u0000]/g)||[]).length;
+ const mojibake=(sample.match(/[锟烫烫鈥烩锛锟銆閿鍙]/g)||[]).length;
+ const controls=(sample.match(/[\u0001-\u0008\u000B\u000C\u000E-\u001F]/g)||[]).length;
+ const trad=(sample.match(/[體臺灣這個後發現說話裡為與時會經過讓還對從麼點開關無實際書號]/g)||[]).length;
+ const simp=(sample.match(/[体台湾这个后发现说话里为与时会经过让还对从么点开关无实际书号]/g)||[]).length;
+ let score=han*2-replacement*30-controls*20-mojibake*8;
+ if(label==='big5')score+=trad*0.45-simp*0.12;
+ if(label==='gb18030')score+=simp*0.45-trad*0.12;
+ // Novel TXT should normally contain plentiful readable CJK text and paragraph punctuation.
+ score+=(sample.match(/[，。！？；：、「」『』（）]/g)||[]).length*0.15;
+ return score;
+}
+async function readTxt(file){
+ let buf;if(file&&typeof file.arrayBuffer==='function'){buf=await file.arrayBuffer();}
+ else if(typeof FileReader!=='undefined'){buf=await new Promise((resolve,reject)=>{let reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error||new Error('FileReader 讀取失敗'));reader.readAsArrayBuffer(file);});}
+ else throw new Error('此瀏覽器不支援 TXT 讀取 API。');
+ const bytes=new Uint8Array(buf); let bom='';
+ if(bytes.length>=3&&bytes[0]===0xEF&&bytes[1]===0xBB&&bytes[2]===0xBF)bom='utf-8';
+ else if(bytes.length>=2&&bytes[0]===0xFF&&bytes[1]===0xFE)bom='utf-16le';
+ else if(bytes.length>=2&&bytes[0]===0xFE&&bytes[1]===0xFF)bom='utf-16be';
+ const requested=$('encoding')?.value||'auto';
+ const labels=requested==='auto'?(bom?[bom]:['utf-8','gb18030','big5','utf-16le','utf-16be']):[requested];
+ let candidates=[];
+ for(const label of labels){try{let decoder=new TextDecoder(label,{fatal:true});let text=decoder.decode(bytes);if(text.charCodeAt(0)===0xFEFF)text=text.slice(1);candidates.push({label,text,score:encodingScore(text,label)});}catch(e){}}
+ if(!candidates.length)throw new Error(`無法使用「${requested}」解碼此檔案。請改選「自動判斷」或其他編碼。`);
+ candidates.sort((a,b)=>b.score-a.score);
+ let best=candidates[0];
+ // UTF-8 is authoritative when valid and not suspicious; avoids misclassifying valid UTF-8.
+ const utf8=candidates.find(x=>x.label==='utf-8');
+ if(requested==='auto'&&!bom&&utf8&&utf8.score>=best.score-1)best=utf8;
+ lastDetectedEncoding=best.label.toUpperCase();
+ return best.text;
+}
 function parseFilename(name){let base=name.replace(/\.txt$/i,'').trim(),author='',title=base;let pats=[/^(.*?)\s*(?:作者[:：]?|by\s*)\s*(.+)$/i,/^(.*?)\s*[（(]\s*(?:作者[:：]?|by\s*)?([^）)]+)\s*[）)]$/i];for(let p of pats){let m=base.match(p);if(m){title=m[1].trim();author=m[2].trim();break;}}return {title,author};}
 function renderFiles(){let box=$('filelist');box.innerHTML='';files.forEach(f=>{let d=document.createElement('div');d.className='fileitem';d.innerHTML=`<span>${escapeHtml(f.name)}</span><span>${(f.size/1024).toFixed(1)} KB</span>`;box.append(d)});box.classList.toggle('hidden',!files.length);$('generate').disabled=!files.length;}
 function renderChapters(){let box=$('chapterPreview');box.innerHTML='';chapters.forEach((c,i)=>{let row=document.createElement('div');row.className='chapter';row.innerHTML=`<div class="num">${i+1}</div><div><input type="text" class="ctitle" value="${escapeHtml(c.title)}" aria-label="章節標題 ${i+1}"><textarea class="ctext" aria-label="章節內容 ${i+1}">${escapeHtml(c.text)}</textarea><div class="small">${c.text.length.toLocaleString()} 字元 · ${c.confidence||'手動'}</div></div><div class="tools"><button class="btn secondary mini up" ${i===0?'disabled':''}>↑</button><button class="btn secondary mini down" ${i===chapters.length-1?'disabled':''}>↓</button><button class="btn secondary mini split">分割</button><button class="btn danger mini delete">刪除</button></div>`;row.querySelector('.ctitle').oninput=e=>chapters[i].title=e.target.value;row.querySelector('.ctext').oninput=e=>{chapters[i].text=e.target.value;row.querySelector('.small').textContent=`${e.target.value.length.toLocaleString()} 字元 · ${c.confidence||'手動'}`};row.querySelector('.up').onclick=()=>{if(i>0){[chapters[i-1],chapters[i]]=[chapters[i],chapters[i-1]];renderChapters();}};row.querySelector('.down').onclick=()=>{if(i<chapters.length-1){[chapters[i+1],chapters[i]]=[chapters[i],chapters[i+1]];renderChapters();}};row.querySelector('.split').onclick=()=>{let ta=row.querySelector('.ctext'),text=ta.value,at=prompt('請輸入分割位置的行數（從 1 開始；該行起移到新章節）：',String(Math.max(2,Math.floor(text.split('\n').length/2))));if(at===null)return;let n=Number(at),arr=text.split('\n');if(!Number.isInteger(n)||n<2||n>arr.length){alert(`行數需介於 2 到 ${arr.length} 之間。`);return;}let first=arr.slice(0,n-1).join('\n'),second=arr.slice(n-1).join('\n'),newTitle=prompt('新章節標題：',`新章節 ${i+2}`);if(newTitle===null)return;chapters[i].text=first;chapters.splice(i+1,0,{title:newTitle.trim()||'新章節',text:second,confidence:'手動分割'});renderChapters();};row.querySelector('.delete').onclick=()=>{if(confirm(`確定刪除「${c.title}」章節？`)){chapters.splice(i,1);renderChapters();}};box.append(row);});box.classList.toggle('hidden',!chapters.length||!chaptersVisible);$('countBadge').textContent=`${chapters.length} 個章節/區塊`;$('addChapter').disabled=files.length!==1;$('resetChapters').disabled=files.length!==1;$('toggleChapters').disabled=files.length!==1;$('toggleChapters').textContent=chaptersVisible?'隱藏章節列表':'顯示章節列表';$('toggleChapters').setAttribute('aria-expanded',String(chaptersVisible));}
@@ -70,7 +112,7 @@ async function processSelectedFiles(selected){
   if(files.length===1){
    const raw=await readTxt(files[0]);
    setSinglePreview(files[0],raw);
-   status.textContent=`讀取成功：${files[0].name}（${raw.length.toLocaleString()} 字元）。請核對章節辨識結果。`;
+   status.textContent=`讀取成功：${files[0].name}（${raw.length.toLocaleString()} 字元；編碼：${lastDetectedEncoding}）。請核對文字是否正常，再檢查章節辨識結果。`;
   }else{
    chapters=[];autoChapters=[];$('chapterPreview').classList.add('hidden');
    $('chapterNote').textContent='批次模式：各本將從檔名解析書名與作者，自動辨識章節後分別生成 EPUB。若需人工校正，請一次選擇單本。';
