@@ -38,6 +38,15 @@ function classifyLine(line){let t=line.trim();if(!t||t.length>75)return null;let
 function detect(raw){
  let text=clean(raw),lines=text.split('\n'),candidates=[];
  lines.forEach((line,i)=>{let c=classifyLine(line);if(c)candidates.push({...c,line:i});});
+ // If the same numbered heading is repeated on the immediately following line,
+ // treat the pair as one heading and start chapter content after the second line.
+ for(let i=0;i<candidates.length-1;i++){
+  const a=candidates[i],b=candidates[i+1];
+  if(a.type==='markedArabic'&&b.type==='markedArabic'&&b.line===a.line+1&&a.number===b.number&&a.title===b.title){
+   a.consumeNext=2;
+   candidates.splice(i+1,1);
+  }
+ }
  // Numeric-only or Chinese-number-only headings are accepted only when a coherent sequence supports them.
  const bare=[];lines.forEach((line,i)=>{let t=line.trim();if(/^(?:\d{1,4}|[零〇一二三四五六七八九十百千兩两]{1,5}|[ivxlcdm]{1,8})$/i.test(t)){const n=/^[ivxlcdm]+$/i.test(t)?romanNum(t):chineseNum(t),prev=lines[i-1]?.trim()||'',next=lines[i+1]?.trim()||'';if(Number.isFinite(n)&&t.length<=5&&(!prev||prev.length<100)&&(!next||next.length<140))bare.push({line:i,title:t,type:'bare',number:n,score:2});}});
  // Split number/title lines, with strong sequence evidence and conservative title-line checks.
