@@ -17,10 +17,14 @@ button,input,select,textarea{font-size:16px}button{touch-action:manipulation;-we
 // Core helpers required by both file selection and chapter parsing.
 function clean(input){
  let text=String(input??'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+ // Remove invisible formatting marks and normalize non-breaking spaces.
+ text=text.replace(/[\u200B-\u200D\u2060\uFEFF]/g,'').replace(/\u00A0/g,' ');
+ // Normalize full-width digits (０-９) to ASCII digits for chapter matching.
+ text=text.replace(/[０-９]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xFEE0));
  // Remove XML-illegal control characters, preserve tab/newline, normalize spaces.
  text=text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g,'');
  text=text.split('\n').map(line=>line.replace(/[\t\u3000 ]+/g,' ').trim()).join('\n');
- // Collapse excessive blank lines, but retain paragraph breaks.
+ // Keep one blank line as a paragraph separator; collapse only excessive blank lines.
  text=text.replace(/\n{3,}/g,'\n\n').trim();
  return text;
 }
@@ -46,15 +50,19 @@ function detect(raw){
  }
  for(let i=0;i<candidates.length-1;i++){
   const a=candidates[i],b=candidates[i+1];
-  if(a.type==='markedArabic'&&b.type==='markedArabic'&&b.line===a.line+1&&a.number===b.number){
+  // Ignore blank lines between duplicated headings; never jump over real text.
+  const onlyBlankBetween=lines.slice(a.line+1,b.line).every(line=>!line.trim());
+  if(a.type==='markedArabic'&&b.type==='markedArabic'&&onlyBlankBetween&&a.number===b.number){
    const ac=headingCore(a.title),bc=headingCore(b.title);
    if(ac&&bc&&(ac===bc||ac.startsWith(bc)||bc.startsWith(ac))){
     if(b.title.length>a.title.length)a.title=b.title;
-    a.consumeNext=2;
+    // Start chapter content after the second copy.
+    a.startLine=b.line+1;
     candidates.splice(i+1,1);
    }
   }
  }
+
  // Numeric-only or Chinese-number-only headings are accepted only when a coherent sequence supports them.
  const bare=[];lines.forEach((line,i)=>{let t=line.trim();if(/^(?:\d{1,4}|[零〇一二三四五六七八九十百千兩两]{1,5}|[ivxlcdm]{1,8})$/i.test(t)){const n=/^[ivxlcdm]+$/i.test(t)?romanNum(t):chineseNum(t),prev=lines[i-1]?.trim()||'',next=lines[i+1]?.trim()||'';if(Number.isFinite(n)&&t.length<=5&&(!prev||prev.length<100)&&(!next||next.length<140))bare.push({line:i,title:t,type:'bare',number:n,score:2});}});
  // Split number/title lines, with strong sequence evidence and conservative title-line checks.
@@ -72,7 +80,7 @@ function detect(raw){
  for(let i=0;i<hits.length;i++){let h=hits[i],consume=h.consumeNext?2:1,title=h.title;let next=lines[h.line+1]?.trim()||'';
  // Join a short, title-like continuation after a chapter marker (e.g. 第三章 / 雨夜).
  if(['explicit','word','special'].includes(h.type)&&!titleHasTail(title)&&next.length>0&&next.length<=50&&!/[。！？!?；;，,]$/.test(next)&&!classifyLine(next)&&!/^\s/.test(lines[h.line+1])){title+=' '+next;consume=2;}
- let st=h.line+consume,en=i+1<hits.length?hits[i+1].line:lines.length;parts.push({title,text:lines.slice(st,en).join('\n').trim(),confidence:['explicit','word','special'].includes(h.type)?'高':'中'});
+ let st=h.startLine??(h.line+consume),en=i+1<hits.length?hits[i+1].line:lines.length;parts.push({title,text:lines.slice(st,en).join('\n').trim(),confidence:['explicit','word','special'].includes(h.type)?'高':'中'});
  }
  let empty=parts.filter(p=>!p.text).length,weak=hits.filter(h=>h.score<4).length;let note=`辨識 ${hits.length} 個章節標記，產生 ${parts.length} 個內容區塊。明確章節／特殊章節為高信心；數字序列、中文數字、分行標題為中信心。${weak?`有 ${weak} 個較低信心標記。`:''}${empty?`${empty} 個章節內容為空，可能標題位置誤判。`:''}請核對前置內容、純數字、分行標題及番外；原文內容不會自動刪除。`;
  return {chapters:parts,note,hits,candidates:candidates.length};
