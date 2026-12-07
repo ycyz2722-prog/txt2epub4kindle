@@ -38,13 +38,21 @@ function classifyLine(line){let t=line.trim();if(!t||t.length>75)return null;let
 function detect(raw){
  let text=clean(raw),lines=text.split('\n'),candidates=[];
  lines.forEach((line,i)=>{let c=classifyLine(line);if(c)candidates.push({...c,line:i});});
- // If the same numbered heading is repeated on the immediately following line,
- // treat the pair as one heading and start chapter content after the second line.
+ // Merge an immediately repeated numbered heading, even when the second copy
+ // omits a parenthetical subtitle or uses slightly different spacing.
+ // Keep the more descriptive title and begin chapter text after the second line.
+ function headingCore(title){
+  return String(title||'').replace(/[（(][^）)]*[）)]/g,'').replace(/\s+/g,'').trim();
+ }
  for(let i=0;i<candidates.length-1;i++){
   const a=candidates[i],b=candidates[i+1];
-  if(a.type==='markedArabic'&&b.type==='markedArabic'&&b.line===a.line+1&&a.number===b.number&&a.title===b.title){
-   a.consumeNext=2;
-   candidates.splice(i+1,1);
+  if(a.type==='markedArabic'&&b.type==='markedArabic'&&b.line===a.line+1&&a.number===b.number){
+   const ac=headingCore(a.title),bc=headingCore(b.title);
+   if(ac&&bc&&(ac===bc||ac.startsWith(bc)||bc.startsWith(ac))){
+    if(b.title.length>a.title.length)a.title=b.title;
+    a.consumeNext=2;
+    candidates.splice(i+1,1);
+   }
   }
  }
  // Numeric-only or Chinese-number-only headings are accepted only when a coherent sequence supports them.
