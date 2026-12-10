@@ -8,7 +8,7 @@ button,input,select,textarea{font-size:16px}button{touch-action:manipulation;-we
 </style></head><body><main>
 <section class="hero"><h1>TXT → EPUB</h1><p>中文小說整理與 EPUB 3 製作｜本機處理，檔案不會上傳</p></section>
 <section class="card"><h2>① 選擇 TXT</h2><input id="files" type="file" accept=".txt,text/plain" multiple><button id="readFiles" type="button" class="btn secondary" style="margin-top:10px;width:100%">讀取所選 TXT</button><div class="row" style="margin-top:10px"><div class="field"><label for="encoding">TXT 文字編碼</label><select id="encoding"><option value="auto">自動判斷（推薦）</option><option value="utf-8">UTF-8</option><option value="gb18030">GB18030／GBK</option><option value="big5">Big5（繁體中文）</option><option value="utf-16le">UTF-16 LE</option><option value="utf-16be">UTF-16 BE</option></select></div></div><p class="hint">自動判斷 UTF-8、GB18030／GBK、Big5、UTF-16 等常見編碼。若預覽仍有亂碼，可在此手動選擇編碼後重新按「讀取所選 TXT」。支援多檔批次處理，每本小說獨立輸出。</p><div id="filelist" class="filelist hidden"></div></section>
-<section class="card"><h2>② 書籍資訊與封面</h2><div class="row"><div class="field"><label>書名</label><input id="title" type="text" placeholder="從檔名解析"></div><div class="field"><label>作者</label><input id="author" type="text" placeholder="從檔名解析"></div></div><div class="row" style="margin-top:13px"><div class="field"><label>指定封面（可選）</label><input id="cover" type="file" accept="image/*"><p class="hint">指定圖片不重設計，會原圖轉成 EPUB 相容 PNG/JPEG。</p></div><div class="field"><label>自動封面</label><select id="coverstyle"><option value="line">簡約線條（預設）</option><option value="plain">純文字極簡</option></select><p class="hint">自動封面只呈現書名、作者與簡約圖形，不聯想小說內容；每本書會依書名產生不同構圖。</p></div></div><div class="row" style="align-items:center;margin-top:12px"><div class="field"><img id="coverPreview" class="preview-cover hidden" alt="自動封面預覽"><p id="coverHint" class="hint">自動封面預覽；指定圖片時以你的圖片為準。</p></div><div class="field"><button id="regenCover" type="button" class="btn secondary" style="width:100%">重新生成封面</button><p class="hint">不喜歡目前的構圖時可重新生成；同一本書在不重新生成時會保持一致。</p></div></div><div class="checks"><div class="check"><input id="clean" type="checkbox" checked><label for="clean">清理多餘空格、空白行</label></div><div class="check"><input id="indent" type="checkbox" checked><label for="indent">正文首行縮進兩個中文字</label></div><div class="check"><span>✓</span><label>固定生成可點擊章節目錄</label></div></div></section>
+<section class="card"><h2>② 書籍資訊與封面</h2><div class="row"><div class="field"><label>書名</label><input id="title" type="text" placeholder="從檔名解析"></div><div class="field"><label>作者</label><input id="author" type="text" placeholder="從檔名解析"></div></div><div class="row" style="margin-top:13px"><div class="field"><label>指定封面（可選）</label><input id="cover" type="file" accept="image/*"><p class="hint">指定圖片會保留原圖，並在圖片下方加上書名，再轉成 EPUB 相容 PNG。</p></div><div class="field"><label>自動封面</label><select id="coverstyle"><option value="line">簡約線條（預設）</option><option value="plain">純文字極簡</option></select><p class="hint">自動封面只呈現書名、作者與簡約圖形，不聯想小說內容；每本書會依書名產生不同構圖。</p></div></div><div class="row" style="align-items:center;margin-top:12px"><div class="field"><img id="coverPreview" class="preview-cover hidden" alt="自動封面預覽"><p id="coverHint" class="hint">自動封面預覽；指定圖片時以你的圖片為準。</p></div><div class="field"><button id="regenCover" type="button" class="btn secondary" style="width:100%">重新生成封面</button><p class="hint">不喜歡目前的構圖時可重新生成；同一本書在不重新生成時會保持一致。</p></div></div><div class="checks"><div class="check"><input id="clean" type="checkbox" checked><label for="clean">清理多餘空格、空白行</label></div><div class="check"><input id="indent" type="checkbox" checked><label for="indent">正文首行縮進兩個中文字</label></div><div class="check"><span>✓</span><label>固定生成可點擊章節目錄</label></div></div></section>
 <section class="card"><h2>③ 章節辨識與人工校正 <span id="countBadge" class="badge">尚未載入</span></h2><p class="hint">依章節標記、純數字序列、數字＋標題分行、特殊章節、前後格式一致性及正文長度進行多層分析。章節標題與內容均可編輯；可新增、刪除、上下移動、分割。辨識不確定時保留全文並提示核對。</p><div class="actions"><button id="toggleChapters" class="btn secondary" type="button" disabled aria-expanded="true">隱藏章節列表</button></div><div id="chapterPreview" class="chapterlist hidden"></div><div class="actions"><button id="addChapter" class="btn secondary" disabled>＋新增章節</button><button id="resetChapters" class="btn secondary" disabled>還原自動辨識</button></div><div id="chapterNote" class="hint"></div></section>
 <section class="card"><h2>④ EPUB 生成與檢查</h2><p class="hint">生成 EPUB 3：封面、XHTML 章節、NAV 目錄、NCX 相容目錄、CSS、OPF metadata。內建 ZIP/XML/資源引用檢查；ZIP 使用 STORE 且 mimetype 項目置首。內建檢查不等同 EPUBCheck 或 Kindle 實機測試。</p><div class="actions"><button id="generate" class="btn" disabled>生成 EPUB（逐本下載）</button><button id="clear" class="btn secondary">清除</button></div><div id="status" class="status hidden"></div><div id="outputs" class="filelist hidden" aria-live="polite"></div><div id="progress" class="progress hidden"><div id="bar"></div></div></section>
 <div class="foot">TXT2EPUB Web · EPUB 3 · Open source · Local-first</div></main>
@@ -177,8 +177,44 @@ function drawAutoCover(canvas,title,author){canvas.width=600;canvas.height=900;l
  }
  ctx.fillStyle='#222';ctx.textAlign='center';ctx.textBaseline='middle';let displayTitle=title||'未命名';let titleFont=displayTitle.length>18?32:displayTitle.length>12?36:42;ctx.font=`${titleFont}px serif`;let lines=[];let chars=[...displayTitle];while(chars.length){lines.push(chars.splice(0,14).join(''));}let titleY=lines.length>2?430:455;lines.slice(0,3).forEach((line,i)=>ctx.fillText(line,300,titleY+i*48,470));ctx.fillStyle='#666';ctx.font='23px serif';ctx.fillText(author||'',300,titleY+lines.slice(0,3).length*48+28,460);
 }
-async function coverData(file,title,author){if(file){let img=new Image(),url=URL.createObjectURL(file);await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});let canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;canvas.getContext('2d').drawImage(img,0,0);URL.revokeObjectURL(url);let blob=await new Promise(r=>canvas.toBlob(r,'image/png'));return {blob,type:'image/png',name:'cover.png'};}let canvas=document.createElement('canvas');drawAutoCover(canvas,title,author);let blob=await new Promise(r=>canvas.toBlob(r,'image/png'));return {blob,type:'image/png',name:'cover.png'};}
-function refreshCoverPreview(){let img=$('coverPreview'),custom=$('cover').files.length>0;if(custom){img.classList.add('hidden');$('coverHint').textContent='已指定自訂封面，EPUB 將使用你提供的原圖，不會重新設計。';$('regenCover').disabled=true;return;}$('regenCover').disabled=false;let canvas=document.createElement('canvas');drawAutoCover(canvas,$('title').value.trim(),$('author').value.trim());if(coverPreviewUrl)URL.revokeObjectURL(coverPreviewUrl);coverPreviewUrl=canvas.toDataURL('image/png');img.src=coverPreviewUrl;img.classList.remove('hidden');$('coverHint').textContent='自動封面預覽';}
+function drawCustomCoverTitle(ctx,title,width,height){
+ const text=String(title||'未命名').trim();
+ if(!text)return;
+ const fontSize=Math.max(18,Math.min(54,Math.round(width*0.075)));
+ const maxWidth=width*0.84,lineHeight=fontSize*1.28;
+ ctx.save();
+ ctx.font=`bold ${fontSize}px serif`;
+ // Wrap by visible character width so both Chinese and Latin titles fit.
+ let lines=[],line='';
+ for(const ch of [...text]){
+  const test=line+ch;
+  if(line&&ctx.measureText(test).width>maxWidth){lines.push(line);line=ch;}else line=test;
+ }
+ if(line)lines.push(line);
+ // Keep the title compact on unusually long book names.
+ let currentSize=fontSize;
+ while(lines.length>3&&currentSize>15){
+  currentSize=Math.max(15,Math.floor(currentSize*0.88));
+  ctx.font=`bold ${currentSize}px serif`;
+  const limit=width*0.9;lines=[];line='';
+  for(const ch of [...text]){const test=line+ch;if(line&&ctx.measureText(test).width>limit){lines.push(line);line=ch;}else line=test;}
+  if(line)lines.push(line);
+ }
+ const size=currentSize;
+ const lh=size*1.25,total=lines.length*lh,pad=Math.round(height*0.035),bottom=height-pad;
+ const top=bottom-total;
+ const gradient=ctx.createLinearGradient(0,Math.max(0,top-height*0.10),0,height);
+ gradient.addColorStop(0,'rgba(0,0,0,0)');
+ gradient.addColorStop(0.32,'rgba(0,0,0,0.48)');
+ gradient.addColorStop(1,'rgba(0,0,0,0.72)');
+ ctx.fillStyle=gradient;ctx.fillRect(0,Math.max(0,top-height*0.10),width,height-Math.max(0,top-height*0.10));
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';
+ ctx.shadowColor='rgba(0,0,0,0.75)';ctx.shadowBlur=Math.max(3,width*0.008);ctx.shadowOffsetY=1;
+ lines.forEach((part,i)=>ctx.fillText(part,width/2,top+lh*(i+0.5),width*0.9));
+ ctx.restore();
+}
+async function coverData(file,title,author){if(file){let img=new Image(),url=URL.createObjectURL(file);try{await new Promise((res,rej)=>{img.onload=res;img.onerror=rej;img.src=url});let canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;let ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);drawCustomCoverTitle(ctx,title,canvas.width,canvas.height);let blob=await new Promise(r=>canvas.toBlob(r,'image/png'));return {blob,type:'image/png',name:'cover.png'};}finally{URL.revokeObjectURL(url);}}let canvas=document.createElement('canvas');drawAutoCover(canvas,title,author);let blob=await new Promise(r=>canvas.toBlob(r,'image/png'));return {blob,type:'image/png',name:'cover.png'};}
+function refreshCoverPreview(){let img=$('coverPreview'),custom=$('cover').files.length>0;if(custom){img.classList.add('hidden');$('coverHint').textContent='已指定自訂封面，會保留圖片並在下方加上書名。';$('regenCover').disabled=true;return;}$('regenCover').disabled=false;let canvas=document.createElement('canvas');drawAutoCover(canvas,$('title').value.trim(),$('author').value.trim());if(coverPreviewUrl)URL.revokeObjectURL(coverPreviewUrl);coverPreviewUrl=canvas.toDataURL('image/png');img.src=coverPreviewUrl;img.classList.remove('hidden');$('coverHint').textContent='自動封面預覽';}
 $('regenCover').addEventListener('click',()=>{coverVariant++;refreshCoverPreview();});$('title').addEventListener('input',refreshCoverPreview);$('author').addEventListener('input',refreshCoverPreview);$('coverstyle').addEventListener('change',refreshCoverPreview);$('cover').addEventListener('change',refreshCoverPreview);
 function makeParagraphs(txt){
  // Blank lines explicitly delimit paragraph blocks. Inside such a block,
