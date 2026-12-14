@@ -40,6 +40,23 @@ const markedParen=/^[（(]\s*([\d零〇一二三四五六七八九十百千兩�
 function chineseNum(s){if(/^\d+$/.test(s))return Number(s);const map={零:0,〇:0,一:1,二:2,兩:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};let total=0,section=0,num=0;for(const ch of s){if(map[ch]!==undefined)num=map[ch];else if(ch==='十'){section+=(num||1)*10;num=0;}else if(ch==='百'){section+=(num||1)*100;num=0;}else if(ch==='千'){section+=(num||1)*1000;num=0;}else return NaN;}return total+section+num;}
 function romanNum(s){let vals={I:1,V:5,X:10,L:50,C:100,D:500,M:1000},sum=0,prev=0;for(let ch of s.toUpperCase().split('').reverse()){let v=vals[ch];if(!v)return NaN;sum+=v<prev?-v:v;prev=Math.max(prev,v);}return sum;}
 function classifyLine(line){let t=line.trim();if(!t||t.length>75)return null;let m=t.match(explicit);if(m)return {title:(m[1]+(m[2]?.trim()?' '+m[2].trim():'')).trim(),type:'explicit',score:6};m=t.match(chapterWord);if(m)return {title:(m[1]+(m[2]?.trim()?' '+m[2].trim():'')).trim(),type:'word',score:6};m=t.match(special);if(m){let tail=m[2]?.trim()||'',remainder=t.slice(m[1].length);tail=tail.replace(/\\+$/g,'').trim();if(tail&&!/^(?:\s|[:：、-])/.test(remainder))return null;return {title:(m[1]+(tail?' '+tail:'')).trim(),type:'special',score:5};}m=t.match(markedArabic);if(m)return {title:t,type:'markedArabic',number:Number(m[1]),score:3};m=t.match(markedChinese);if(m)return {title:t,type:'markedChinese',number:chineseNum(m[1]),score:3};m=t.match(markedParen);if(m)return {title:t,type:'markedParen',number:chineseNum(m[1]),score:3};return null;}
+function parseTocEntry(line){
+ const t=String(line||'').trim().replace(/\\+$/,'').trim();let m=t.match(/^(外传|外傳)\s*([零〇一二三四五六七八九十百千\d]+)\s*\\?[.．、)）]\s*(.*)$/);if(m)return {key:m[1]+m[2],kind:'external',title:m[3].trim(),displayTitle:t};
+ m=t.match(/^(\d{1,4}(?:-\d{1,4})?)\s*(\\?[.．、)）])\s*(.*)$/);if(m)return {key:m[1],kind:/[)）]$/.test(m[2])?'sub':'main',title:m[3].trim(),displayTitle:t};return null;
+}
+function detectHeadingDirectory(text){
+ const lines=text.split('\n'),headerRe=/^(?:table\s+of\s+contents|contents|目錄|目录|章節目錄|章节目录)$/i;let header=-1;for(let i=0;i<Math.min(lines.length,20);i++){if(headerRe.test(lines[i].trim().replace(/\\+$/,'').trim())){header=i;break;}}if(header<0)return null;
+ const entries=[],seen=new Set();let end=header+1;
+ for(let i=header+1;i<lines.length;i++){const row=lines[i].trim();if(!row){const next=parseTocEntry(lines[i+1]||'');if(next){end=i+1;continue;}end=i+1;break;}const entry=parseTocEntry(row);if(!entry||!entry.title||entry.title.length>64||/[。！？!?；;]/.test(entry.title)){end=i;break;}const compactTitle=entry.title.replace(/\s+/g,'');const sig=entry.key+'|'+compactTitle;if(seen.has(sig)){end=i;break;}const prior=entries.find(x=>x.key===entry.key&&compactTitle.startsWith(x.title.replace(/\s+/g,'')));if(prior){const suffix=compactTitle.slice(prior.title.replace(/\s+/g,'').length);if(!/^[（(]\d+[）)]$/.test(suffix)){end=i;break;}}entries.push({...entry,sourceLine:i});seen.add(sig);end=i+1;}
+ if(entries.length<3)return null;
+ const bodyLines=lines.slice(end),hits=[];let cursor=0;const norm=s=>String(s||'').replace(/\s+/g,'').toLowerCase();
+ for(const entry of entries){const wanted=norm(entry.title);if(!wanted)continue;for(let i=cursor;i<bodyLines.length;i++){const bodyEntry=parseTocEntry(bodyLines[i]);if(!bodyEntry||bodyEntry.key!==entry.key||!norm(bodyEntry.title).startsWith(wanted))continue;const raw=bodyLines[i].trim().replace(/\\+$/,'').trim(),prefix=raw.match(/^(?:(?:外传|外傳)\s*[零〇一二三四五六七八九十百千\d]+\s*\\?[.．、)）]|\d{1,4}(?:-\d{1,4})?\s*\\?[.．、)）])\s*/);let rest=prefix?raw.slice(prefix[0].length):'';let consumed=0,seenTitle='';for(const ch of [...rest]){consumed+=ch.length;if(!/\s/.test(ch))seenTitle+=ch;if(seenTitle.length>=wanted.length)break;}const tail=rest.slice(consumed).replace(/^[\s:：、，,—-]+/,'');hits.push({line:i,key:entry.key,title:entry.title,displayTitle:entry.displayTitle,tail});cursor=i+1;break;}}
+ if(hits.length<Math.max(2,Math.ceil(entries.length*.4)))return null;
+ const parts=[],pre=bodyLines.slice(0,hits[0].line).join('\n').trim();if(pre)parts.push({title:'前置內容',text:pre,confidence:'中'});
+ for(let i=0;i<hits.length;i++){const h=hits[i],stop=i+1<hits.length?hits[i+1].line:bodyLines.length,body=[h.tail,...bodyLines.slice(h.line+1,stop)].join('\n').trim();if(body)parts.push({title:h.displayTitle,text:body,confidence:'高'});}
+ if(parts.filter(p=>p.title!=='前置內容').length<2)return null;
+ return {chapters:parts,note:`目錄中找到 ${entries.length} 個條目，並在正文匹配 ${hits.length} 個標題，已按目錄自動分章。編號重啟與子編號依目錄順序處理，請快速核對章節層級。`,hits:hits.map((h,i)=>({line:h.line,title:h.displayTitle,type:'tocMatch',number:i+1,score:5})),candidates:hits.length};
+}
 function detectCompactArabicToc(text){
  const lines=text.split('\n'),limit=Math.min(lines.length,12),marker=/(\d{1,4})\s*[.．、]\s*([^\d\n]{1,48}?)(?=\s*\d{1,4}\s*[.．、]|\s*$)/g;let toc=null;
  for(let li=0;li<limit&&!toc;li++){
@@ -57,6 +74,7 @@ function detectCompactArabicToc(text){
 }
 function detect(raw){
  let text=cleanForChapterDetection(raw),lines=text.split('\n'),candidates=[];
+ const directoryToc=detectHeadingDirectory(text);if(directoryToc)return directoryToc;
  const compactToc=detectCompactArabicToc(text);if(compactToc)return compactToc;
  lines.forEach((line,i)=>{let c=classifyLine(line);if(c)candidates.push({...c,line:i});});
  // Merge an immediately repeated numbered heading, even when the second copy
