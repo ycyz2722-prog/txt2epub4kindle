@@ -40,8 +40,24 @@ const markedParen=/^[（(]\s*([\d零〇一二三四五六七八九十百千兩�
 function chineseNum(s){if(/^\d+$/.test(s))return Number(s);const map={零:0,〇:0,一:1,二:2,兩:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};let total=0,section=0,num=0;for(const ch of s){if(map[ch]!==undefined)num=map[ch];else if(ch==='十'){section+=(num||1)*10;num=0;}else if(ch==='百'){section+=(num||1)*100;num=0;}else if(ch==='千'){section+=(num||1)*1000;num=0;}else return NaN;}return total+section+num;}
 function romanNum(s){let vals={I:1,V:5,X:10,L:50,C:100,D:500,M:1000},sum=0,prev=0;for(let ch of s.toUpperCase().split('').reverse()){let v=vals[ch];if(!v)return NaN;sum+=v<prev?-v:v;prev=Math.max(prev,v);}return sum;}
 function classifyLine(line){let t=line.trim();if(!t||t.length>75)return null;let m=t.match(explicit);if(m)return {title:(m[1]+(m[2]?.trim()?' '+m[2].trim():'')).trim(),type:'explicit',score:6};m=t.match(chapterWord);if(m)return {title:(m[1]+(m[2]?.trim()?' '+m[2].trim():'')).trim(),type:'word',score:6};m=t.match(special);if(m){let tail=m[2]?.trim()||'',remainder=t.slice(m[1].length);if(tail&&!/^(?:\s|[:：、-])/.test(remainder))return null;return {title:(m[1]+(tail?' '+tail:'')).trim(),type:'special',score:5};}m=t.match(markedArabic);if(m)return {title:t,type:'markedArabic',number:Number(m[1]),score:3};m=t.match(markedChinese);if(m)return {title:t,type:'markedChinese',number:chineseNum(m[1]),score:3};m=t.match(markedParen);if(m)return {title:t,type:'markedParen',number:chineseNum(m[1]),score:3};return null;}
+function detectCompactArabicToc(text){
+ const lines=text.split('\n'),limit=Math.min(lines.length,12),marker=/(\d{1,4})\s*[.．、]\s*([^\d\n]{1,48}?)(?=\s*\d{1,4}\s*[.．、]|\s*$)/g;let toc=null;
+ for(let li=0;li<limit&&!toc;li++){
+  const matches=[...lines[li].matchAll(marker)].map(m=>({number:Number(m[1]),title:m[2].trim(),index:m.index,end:m.index+m[0].length})).filter(x=>x.title.length>0&&x.title.length<=24&&!/[。！？!?；;，,]/.test(x.title));
+  for(let start=0;start<matches.length;start++){let run=[matches[start]];for(let j=start+1;j<matches.length&&matches[j].number===run[run.length-1].number+1;j++)run.push(matches[j]);if(run.length>=3&&(!toc||run.length>toc.entries.length))toc={line:li,end:run[run.length-1].end,entries:run};}
+ }
+ if(!toc)return null;
+ const bodyLines=[lines[toc.line].slice(toc.end).trimStart(),...lines.slice(toc.line+1)],hits=[];let cursor=0;
+ for(const entry of toc.entries){const title=entry.title.replace(/\s+/g,'');let found=null;for(let li=cursor;li<bodyLines.length;li++){const prefix=bodyLines[li].match(/^\s*(\d{1,4})\s*[.．、]\s*/);if(!prefix||Number(prefix[1])!==entry.number)continue;const rest=bodyLines[li].slice(prefix[0].length),compact=rest.replace(/\s+/g,'');if(!compact.startsWith(title))continue;let consumed=0,seen='';for(const ch of [...rest]){consumed+=ch.length;if(!/\s/.test(ch))seen+=ch;if(seen.length>=title.length)break;}found={line:li,number:entry.number,title:entry.title,tail:rest.slice(consumed).replace(/^[\s:：、，,—-]+/, '')};cursor=li+1;break;}if(found)hits.push(found);}
+ if(hits.length<Math.max(2,Math.ceil(toc.entries.length*.6)))return null;
+ const parts=[];const pre=bodyLines.slice(0,hits[0].line).join('\n').trim();if(pre)parts.push({title:'前置內容',text:pre,confidence:'中'});
+ for(let i=0;i<hits.length;i++){const h=hits[i],end=i+1<hits.length?hits[i+1].line:bodyLines.length,body=[h.tail,...bodyLines.slice(h.line+1,end)].join('\n').trim();if(body)parts.push({title:h.title,text:body,confidence:'高'});}
+ if(parts.filter(p=>p.title!=='前置內容').length<2)return null;
+ return {chapters:parts,note:`已從開頭的連寫目錄辨識 ${toc.entries.length} 個標題，並在正文中匹配 ${hits.length} 個章節，已自動分割。請快速核對章名與章節邊界。`,hits:hits.map(h=>({line:h.line,title:h.title,type:'compactToc',number:h.number,score:5})),candidates:hits.length};
+}
 function detect(raw){
  let text=cleanForChapterDetection(raw),lines=text.split('\n'),candidates=[];
+ const compactToc=detectCompactArabicToc(text);if(compactToc)return compactToc;
  lines.forEach((line,i)=>{let c=classifyLine(line);if(c)candidates.push({...c,line:i});});
  // Merge an immediately repeated numbered heading, even when the second copy
  // omits a parenthetical subtitle or uses slightly different spacing.
