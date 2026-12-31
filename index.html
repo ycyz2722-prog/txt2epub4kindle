@@ -52,6 +52,40 @@ function rawOffsetForNormalizedIndex(rawLine,target){let pos=0;while(pos<rawLine
 function detectCompactArabicToc(text){const rawLines=String(text??'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').split('\n'),lines=rawLines.map(normalizeDetectionLine),limit=Math.min(lines.length,12),marker=/(\d{1,4})\s*[.．、]\s*([^\d\n]{1,48}?)(?=\s*\d{1,4}\s*[.．、]|\s*$)/g;let toc=null;for(let li=0;li<limit&&!toc;li++){const matches=[...lines[li].matchAll(marker)].map(m=>({number:Number(m[1]),title:m[2].trim().replace(/\\+$/,''),index:m.index,end:m.index+m[0].length})).filter(x=>x.title.length>0&&x.title.length<=24&&!/[。！？!?；;，,]/.test(x.title));for(let start=0;start<matches.length;start++){let run=[matches[start]];for(let j=start+1;j<matches.length&&matches[j].number===run[run.length-1].number+1;j++)run.push(matches[j]);if(run.length>=3&&(!toc||run.length>toc.entries.length))toc={line:li,end:run[run.length-1].end,entries:run};}}if(!toc)return null;const rawEnd=rawOffsetForNormalizedIndex(rawLines[toc.line],toc.end),firstBody=rawLines[toc.line].slice(rawEnd).replace(/^\s*\\+\s*/,'').trimStart(),bodyRaw=[firstBody,...rawLines.slice(toc.line+1)],bodyLines=bodyRaw.map(normalizeDetectionLine),hits=[];let cursor=0;for(const entry of toc.entries){const title=normalizeTitleMatch(entry.title);let found=null;for(let li=cursor;li<bodyLines.length;li++){const prefix=bodyLines[li].match(/^\s*(\d{1,4})\s*[.．、]\s*/);if(!prefix||Number(prefix[1])!==entry.number)continue;if(!normalizeTitleMatch(bodyLines[li].slice(prefix[0].length)).startsWith(title))continue;const tail=rawTocBodyTail(bodyRaw[li],entry.title);if(tail===null)continue;found={line:li,number:entry.number,title:entry.title,tail};cursor=li+1;break;}if(found)hits.push(found);}if(hits.length<Math.max(2,Math.ceil(toc.entries.length*.6)))return null;const parts=[],pre=bodyRaw.slice(0,hits[0].line).join('\n');if(pre.trim())parts.push({title:'前置內容',text:pre,confidence:'中'});for(let i=0;i<hits.length;i++){const h=hits[i],stop=i+1<hits.length?hits[i+1].line:bodyRaw.length,body=[h.tail,...bodyRaw.slice(h.line+1,stop)].join('\n');if(body.trim())parts.push({title:h.title,text:body,confidence:'高'});}if(parts.filter(p=>p.title!=='前置內容').length<2)return null;return {chapters:parts,note:`已從開頭的連寫目錄辨識 ${toc.entries.length} 個標題，並在正文中匹配 ${hits.length} 個章節，已自動分割。請快速核對章名與章節邊界。`,hits:hits.map(h=>({line:h.line,title:h.title,type:'compactToc',number:h.number,score:5})),candidates:hits.length};}
 function detectByManualPattern(raw,firstTitle,secondTitle){
  const lines=String(raw??'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').split('\n');
+ // Non-numbered custom headings: learn shared visible wrappers from the two
+ // user-supplied complete heading lines, e.g. #Heading# or 【Heading】.
+ // No numeric progression is required; matching is based on the same wrapper.
+ const customClean=value=>normalizeDetectionLine(value).replace(/\\(?=[.．、:：)）])/g,'').trim();
+ const customFirst=customClean(firstTitle),customSecond=customClean(secondTitle);
+ if(customFirst&&customSecond&&customFirst!==customSecond){
+  let prefixLength=0;
+  while(prefixLength<customFirst.length&&prefixLength<customSecond.length&&customFirst[prefixLength]===customSecond[prefixLength])prefixLength++;
+  let suffixLength=0;
+  while(suffixLength<customFirst.length-prefixLength&&suffixLength<customSecond.length-prefixLength&&customFirst[customFirst.length-1-suffixLength]===customSecond[customSecond.length-1-suffixLength])suffixLength++;
+  const prefix=customFirst.slice(0,prefixLength),suffix=suffixLength?customFirst.slice(customFirst.length-suffixLength):'';
+  const hasDelimiter=value=>/[^A-Za-z0-9\u3400-\u9fff\s]/.test(value);
+  if((hasDelimiter(prefix)||hasDelimiter(suffix))&&(prefix||suffix)){
+   const matching=[];
+   for(let i=0;i<lines.length;i++){
+    const line=customClean(lines[i]);
+    if(!line.startsWith(prefix)||!line.endsWith(suffix)||line.length<=prefix.length+suffix.length)continue;
+    const inner=line.slice(prefix.length,line.length-suffix.length);
+    if(!inner.trim()||inner.length>75)continue;
+    matching.push({line:i,title:line,inner});
+   }
+   const firstAt=matching.findIndex(x=>x.title===customFirst);
+   const secondAt=matching.findIndex((x,i)=>i>firstAt&&x.title===customSecond);
+   if(firstAt>=0&&secondAt>firstAt){
+    const selected=matching.slice(firstAt).filter(x=>x.line>=matching[secondAt].line);
+    if(selected.length>=2){
+     const parts=[];
+     if(matching[firstAt].line>0){const pre=lines.slice(0,matching[firstAt].line).join('\n');if(pre.trim())parts.push({title:'前置內容',text:pre,confidence:'手動格式'});}
+     selected.forEach((h,i)=>{const end=i+1<selected.length?selected[i+1].line:lines.length,body=lines.slice(h.line+1,end).join('\n');if(body.trim())parts.push({title:h.inner,text:body,confidence:'手動格式'});});
+     if(parts.filter(x=>x.title!=='前置內容').length>=2)return {chapters:parts,note:'依你提供的前兩個標題，學習到共同的標題包圍格式；不要求數字或編號遞增。共找到 '+selected.length+' 個符合格式的標題，請核對章節列表。',hits:selected.map(x=>({line:x.line,title:x.title,type:'customWrapper',score:5})),candidates:selected.length};
+    }
+   }
+  }
+ }
  const firstNormalized=normalizeDetectionLine(firstTitle).replace(/\\(?=[.．、:：)）])/g,'').trim(),secondNormalized=normalizeDetectionLine(secondTitle).replace(/\\(?=[.．、:：)）])/g,'').trim();
  function numberToken(token){return /^\d+$/.test(token)?Number(token):chineseNum(token);}
  function numberFamily(token){return /^\d+$/.test(token)?'arabic':'chinese';}
@@ -85,7 +119,11 @@ function detectByManualPattern(raw,firstTitle,secondTitle){
  let text=String(raw??'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n'),lines=text.split('\n'),detectLines=lines.map(normalizeDetectionLine),candidates=[];
  const directoryToc=detectHeadingDirectory(text);if(directoryToc)return directoryToc;
  const compactToc=detectCompactArabicToc(text);if(compactToc)return compactToc;
- detectLines.forEach((line,i)=>{let c=classifyLine(line);if(c)candidates.push({...c,line:i});});
+ // Numeric-looking headings are candidates only at a structural line boundary.
+ // This gate applies to the general classifier too (not just bare/split numbers),
+ // because markedArabic/markedChinese also match ordinary numbered prose lines.
+ const hasHeadingBoundary=i=>i===0||!String(lines[i-1]??'').trim();
+ detectLines.forEach((line,i)=>{let c=classifyLine(line);if(c){const numericType=['markedArabic','markedChinese','markedParen'].includes(c.type);const hasExplicitNumberPunctuation=/^(?:\d{1,4}|[零〇一二三四五六七八九十百千兩两]+)\s*[、.．:：)）-]\s*\S/.test(line.trim())||/^[（(]\s*[\d零〇一二三四五六七八九十百千兩两]+\s*[）)]/.test(line.trim());if(!numericType||(hasHeadingBoundary(i)&&hasExplicitNumberPunctuation))candidates.push({...c,line:i});}});
  // Merge an immediately repeated numbered heading, even when the second copy
  // omits a parenthetical subtitle or uses slightly different spacing.
  // Keep the more descriptive title and begin chapter text after the second line.
@@ -110,7 +148,6 @@ function detectByManualPattern(raw,firstTitle,secondTitle){
  // A number on its own is not enough to establish a chapter boundary.
  // Require a structural boundary before it (start of file or a blank line).
  // This prevents ordinary numeric lines inside prose from becoming chapters.
- const hasHeadingBoundary=i=>i===0||!String(lines[i-1]??'').trim();
  const bare=[];detectLines.forEach((line,i)=>{let t=line.trim();if(/^(?:\d{1,4}|[零〇一二三四五六七八九十百千兩两]{1,5}|[ivxlcdm]{1,8})$/i.test(t)&&hasHeadingBoundary(i)){const n=/^[ivxlcdm]+$/i.test(t)?romanNum(t):chineseNum(t),next=lines[i+1]?.trim()||'';if(Number.isFinite(n)&&t.length<=5&&next&&next.length<=140)bare.push({line:i,title:t,type:'bare',number:n,score:2});}});
  // Split number/title lines only at the same structural boundary.
  // The title-line and sequence checks remain unchanged.
